@@ -57,6 +57,7 @@ def selfplay(model, stoi, itos, cfg, device, temperature, top_k, max_plies):
     token = ''
     plies = 0
     illegal = None
+    ended = False
 
     while plies < max_plies and budget > 0:
         nxt = next_char(model, idx, stoi, itos, temperature, top_k, cfg)
@@ -64,6 +65,8 @@ def selfplay(model, stoi, itos, cfg, device, temperature, top_k, max_plies):
         idx = torch.cat((idx, nxt), dim=1)
         budget -= 1
         if ch == '\n':
+            illegal = None if plies else 'empty game'
+            ended = True
             break
         if ch != ' ':
             token += ch
@@ -83,10 +86,10 @@ def selfplay(model, stoi, itos, cfg, device, temperature, top_k, max_plies):
             break
         token = ''
 
-    if illegal is None and plies < max_plies and budget <= 0:
+    if illegal is None and not ended and plies < max_plies and budget <= 0:
         illegal = 'ran out of characters'
 
-    return plies, illegal, board
+    return plies, illegal, board, ended
 
 
 def prefix_test(model, stoi, itos, cfg, device, data, samples, temperature, top_k, seed):
@@ -157,10 +160,15 @@ def main():
     print(f"self-play from the opening, {args.games} games, temp {args.temperature}")
     depths = []
     for g in range(args.games):
-        plies, illegal, board = selfplay(model, stoi, itos, cfg, device,
-                                         args.temperature, args.top_k, args.max_plies)
+        plies, illegal, board, ended = selfplay(model, stoi, itos, cfg, device,
+                                                args.temperature, args.top_k, args.max_plies)
         depths.append(plies)
-        why = f"illegal: {illegal!r}" if illegal else 'reached cap'
+        if illegal:
+            why = f"illegal: {illegal!r}"
+        elif ended:
+            why = f"model ended the game, {board.result()}"
+        else:
+            why = f"hit the {args.max_plies}-ply cap"
         print(f"  game {g + 1:3d}: {plies:3d} legal plies  ({why})")
 
     depths.sort()

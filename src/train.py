@@ -4,6 +4,7 @@ import math
 import os
 import time
 
+import numpy as np
 import torch
 
 from model import GPT, GPTConfig
@@ -55,7 +56,13 @@ def main():
     encode = lambda s: [stoi[c] for c in s]
     decode = lambda l: ''.join(itos[i] for i in l)
 
-    data = torch.tensor(encode(text), dtype=torch.long)
+    assert len(chars) <= 256 and max(ord(c) for c in chars) < 256
+    lut = np.zeros(256, dtype=np.uint8)
+    for ch, i in stoi.items():
+        lut[ord(ch)] = i
+    data = torch.from_numpy(lut[np.frombuffer(text.encode('latin-1'), dtype=np.uint8)])
+    del text
+
     split_at = int(0.9 * len(data))
     train_data, val_data = data[:split_at], data[split_at:]
 
@@ -70,7 +77,7 @@ def main():
         ix = torch.randint(len(d) - cfg.context - 1, (batch_size,))
         x = torch.stack([d[i:i + cfg.context] for i in ix])
         y = torch.stack([d[i + 1:i + cfg.context + 1] for i in ix])
-        return x.to(device), y.to(device)
+        return x.to(device).long(), y.to(device).long()
 
     model = GPT(cfg).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
