@@ -1,0 +1,462 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>chess</title>
+<style>
+  :root {
+    --bg: #0a0a0a;
+    --light: #e9e9e5;
+    --dark: #b4b4ae;
+    --ink: #0d0d0d;
+    --ivory: #fbfbf8;
+    --cell: 62px;
+    --board: calc(var(--cell) * 8);
+    --move: 200ms;
+    --out: cubic-bezier(0.22, 0.61, 0.36, 1);
+    --settle: cubic-bezier(0.32, 0.72, 0.24, 1);
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  html, body {
+    height: 100%;
+    background: var(--bg);
+    overflow: hidden;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: default;
+  }
+
+  #stage {
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 30px;
+  }
+
+  #head {
+    text-align: center;
+    user-select: none;
+  }
+
+  #head h1 {
+    font: 600 15px/1 ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+    letter-spacing: 0.42em;
+    text-indent: 0.42em;
+    color: var(--ivory);
+    opacity: 0.92;
+  }
+
+  #head p {
+    margin-top: 9px;
+    font: 400 10px/1 ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+    letter-spacing: 0.1em;
+    color: var(--ivory);
+    opacity: 0.38;
+  }
+
+  #menu {
+    display: flex;
+    gap: 34px;
+    align-items: flex-end;
+    transition: opacity 260ms var(--out), filter 260ms var(--out);
+  }
+
+  #menu.hidden {
+    opacity: 0;
+    filter: blur(5px);
+    pointer-events: none;
+  }
+
+  .choice {
+    width: 96px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    background: none;
+    border: none;
+    cursor: pointer;
+    opacity: 0.62;
+    transition: opacity 200ms var(--out), transform 200ms var(--out), filter 260ms var(--out);
+  }
+
+  .choice svg { width: 78px; height: 82px; overflow: visible; }
+  .choice path, .choice rect, .choice circle { fill: var(--ivory); }
+
+  .choice span {
+    font: 500 12px/1 ui-sans-serif, system-ui, 'Segoe UI', sans-serif;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--ivory);
+  }
+
+  .choice:hover, .choice:focus-visible { opacity: 1; transform: translateY(-6px); outline: none; }
+  .choice:active { transform: translateY(-3px) scale(0.97); }
+  .choice.dismissed { opacity: 0; filter: blur(6px); transform: translateY(-4px); }
+  .choice.taken { opacity: 1; }
+
+  #board {
+    position: relative;
+    width: var(--board);
+    height: var(--board);
+    display: none;
+  }
+
+  #board.live { display: block; }
+
+  .sq {
+    position: absolute;
+    width: var(--cell);
+    height: var(--cell);
+    opacity: 0;
+    transform: scale(0.9);
+    transition: opacity 300ms var(--out), transform 340ms var(--settle);
+    transition-delay: calc(var(--d) * 16ms);
+  }
+
+  #board.in .sq { opacity: 1; transform: scale(1); }
+  .sq.l { background: var(--light); }
+  .sq.d { background: var(--dark); }
+
+  .sq::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--ink);
+    opacity: 0;
+    transition: opacity 140ms var(--out);
+  }
+
+  .sq.last::after { opacity: 0.1; }
+
+  .hint {
+    position: absolute;
+    width: var(--cell);
+    height: var(--cell);
+    background: var(--ink);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 130ms var(--out);
+    z-index: 1;
+  }
+
+  .hint.on { opacity: 0.3; }
+  .hint.on.cap { opacity: 0.46; }
+  .hint.on.from { opacity: 0.38; }
+
+  .pc {
+    position: absolute;
+    width: var(--cell);
+    height: var(--cell);
+    will-change: transform;
+    transition: transform var(--move) var(--out);
+    z-index: 2;
+  }
+
+  .pc svg { width: 100%; height: 100%; display: block; }
+
+  .pc path, .pc rect, .pc circle {
+    stroke: var(--ink);
+    stroke-width: 3.5;
+    stroke-linejoin: round;
+    paint-order: stroke fill;
+  }
+
+  .pc.w path, .pc.w rect, .pc.w circle { fill: var(--ivory); }
+  .pc.b path, .pc.b rect, .pc.b circle { fill: var(--ink); }
+
+  .pc.grab { cursor: pointer; }
+  .pc.sel { z-index: 4; }
+
+  .pc.born {
+    opacity: 0;
+    transform: var(--t) scale(0.94);
+    filter: blur(4px);
+  }
+
+  .pc.gone {
+    opacity: 0;
+    transform: var(--t) scale(0.9);
+    filter: blur(3px);
+    transition: opacity 150ms var(--out), transform 150ms var(--out), filter 150ms var(--out);
+    z-index: 1;
+    pointer-events: none;
+  }
+
+  #board.settle {
+    transition: opacity 400ms var(--out), filter 400ms var(--out);
+  }
+
+  #board.over { opacity: 0.32; filter: blur(2px); pointer-events: none; }
+
+  #again {
+    position: absolute;
+    inset: 0;
+    display: none;
+    place-items: center;
+    cursor: pointer;
+  }
+
+  #again.on { display: grid; }
+
+  #again b {
+    display: block;
+    width: 46px;
+    height: 46px;
+    border-radius: 50%;
+    border: 3px solid var(--ivory);
+    opacity: 0;
+    transform: scale(0.9);
+    transition: opacity 280ms var(--out) 220ms, transform 320ms var(--settle) 220ms;
+  }
+
+  #again.on b { opacity: 0.75; transform: scale(1); }
+  #again:hover b { opacity: 1; }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      transition-delay: 0ms !important;
+    }
+    .pc.born { filter: none; }
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <header id="head">
+    <h1>BLINDFOLD</h1>
+    <p>chess model by jake kang &middot; 10.9M params</p>
+  </header>
+  <div id="menu"></div>
+  <div id="board">
+    <div id="again"><b></b></div>
+  </div>
+</div>
+
+<script>
+const GLYPH = {
+  p: '<circle cx="50" cy="41" r="12"/><path d="M37 84 L44 55 H56 L63 84 Z"/><rect x="28" y="84" width="44" height="10" rx="2"/>',
+  r: '<path d="M28 22 h12 v9 h8 v-9 h4 v9 h8 v-9 h12 v22 h-44 z"/><path d="M34 44 h32 l4 40 h-40 z"/><rect x="24" y="84" width="52" height="10" rx="2"/>',
+  n: '<path fill-rule="evenodd" d="M27 56 L41 33 L50 20 L56 11 L62 24 L74 34 C80 46 77 57 69 63 L71 84 H35 L37 64 C31 62 28 60 27 56 Z M58 38 m-4 0 a4 4 0 1 0 8 0 a4 4 0 1 0 -8 0 Z"/><rect x="26" y="84" width="48" height="10" rx="2"/>',
+  b: '<circle cx="50" cy="16" r="6"/><path fill-rule="evenodd" d="M50 25 C63 37 67 47 67 56 C67 67 59 73 50 73 C41 73 33 67 33 56 C33 47 37 37 50 25 Z M55 34 L63 47 L58 50 L50 37 Z"/><path d="M40 73 h20 l6 11 h-32 z"/><rect x="26" y="84" width="48" height="10" rx="2"/>',
+  q: '<circle cx="30" cy="31" r="6"/><circle cx="50" cy="22" r="7"/><circle cx="70" cy="31" r="6"/><path d="M32 39 L40 62 H60 L68 39 L58 49 L50 35 L42 49 Z"/><path d="M40 62 h20 l6 22 h-32 z"/><rect x="24" y="84" width="52" height="10" rx="2"/>',
+  k: '<rect x="46" y="8" width="8" height="26" rx="2"/><rect x="38" y="16" width="24" height="8" rx="2"/><path d="M36 40 L43 62 H57 L64 40 Z"/><path d="M43 62 h14 l8 22 h-30 z"/><rect x="24" y="84" width="52" height="10" rx="2"/>'
+};
+
+const svg = g => '<svg viewBox="0 0 100 104">' + g + '</svg>';
+const board = document.getElementById('board');
+const menu = document.getElementById('menu');
+const again = document.getElementById('again');
+
+let cell = 62;
+let pieces = new Map();
+let uid = 0;
+let selected = null;
+let hints = [];
+let busy = true;
+
+const fileOf = s => s.charCodeAt(0) - 97;
+const rankOf = s => parseInt(s[1], 10) - 1;
+const xy = s => [fileOf(s) * cell, (7 - rankOf(s)) * cell];
+
+function buildSquares() {
+  for (let r = 0; r < 8; r++) {
+    for (let f = 0; f < 8; f++) {
+      const el = document.createElement('div');
+      el.className = 'sq ' + ((r + f) % 2 ? 'd' : 'l');
+      el.style.left = f * cell + 'px';
+      el.style.top = r * cell + 'px';
+      el.style.setProperty('--d', r + f);
+      el.dataset.sq = String.fromCharCode(97 + f) + (8 - r);
+      el.addEventListener('click', () => onSquare(el.dataset.sq));
+      board.appendChild(el);
+    }
+  }
+}
+
+function place(el, sq) {
+  const [x, y] = xy(sq);
+  const t = 'translate3d(' + x + 'px,' + y + 'px,0)';
+  el.style.setProperty('--t', t);
+  el.style.transform = t;
+}
+
+function addPiece(p) {
+  const el = document.createElement('div');
+  el.className = 'pc ' + p.color + (p.color === 'w' ? ' grab' : '');
+  el.innerHTML = svg(GLYPH[p.type]);
+  place(el, p.square);
+  el.classList.add('born');
+  el.addEventListener('click', e => { e.stopPropagation(); onSquare(p.square); });
+  board.appendChild(el);
+  const rec = { el, ...p };
+  pieces.set(p.id, rec);
+  requestAnimationFrame(() => requestAnimationFrame(() => el.classList.remove('born')));
+  return rec;
+}
+
+function pieceAt(sq) {
+  for (const p of pieces.values()) if (p.square === sq && !p.dead) return p;
+  return null;
+}
+
+function clearHints() {
+  hints.forEach(h => { h.classList.remove('on'); setTimeout(() => h.remove(), 200); });
+  hints = [];
+}
+
+function markLast(from, to) {
+  board.querySelectorAll('.sq.last').forEach(s => s.classList.remove('last'));
+  [from, to].forEach(sq => {
+    const el = board.querySelector('.sq[data-sq="' + sq + '"]');
+    if (el) el.classList.add('last');
+  });
+}
+
+async function onSquare(sq) {
+  if (busy) return;
+  const here = pieceAt(sq);
+
+  if (selected && selected !== sq) {
+    const legal = await window.pywebview.api.legal(selected);
+    if (legal.includes(sq)) {
+      const from = selected;
+      selected = null;
+      clearHints();
+      return doMove(from, sq);
+    }
+  }
+
+  clearHints();
+  if (!here || here.color !== 'w' || selected === sq) { selected = null; return; }
+
+  selected = sq;
+  const legal = await window.pywebview.api.legal(sq);
+  if (!legal.length) { selected = null; return; }
+
+  const shade = (target, extra) => {
+    const h = document.createElement('div');
+    h.className = 'hint' + extra;
+    const [x, y] = xy(target);
+    h.style.transform = 'translate3d(' + x + 'px,' + y + 'px,0)';
+    board.appendChild(h);
+    hints.push(h);
+    requestAnimationFrame(() => h.classList.add('on'));
+  };
+
+  shade(sq, ' from');
+  legal.forEach(t => shade(t, pieceAt(t) ? ' cap' : ''));
+}
+
+function applyMove(m) {
+  const mover = pieceAt(m.from);
+  if (!mover) return;
+
+  if (m.captured) {
+    const victim = pieceAt(m.captured);
+    if (victim) {
+      victim.dead = true;
+      victim.el.classList.add('gone');
+      setTimeout(() => victim.el.remove(), 200);
+      pieces.delete(victim.id);
+    }
+  }
+
+  mover.square = m.to;
+  place(mover.el, m.to);
+
+  if (m.promo) {
+    setTimeout(() => {
+      mover.el.innerHTML = svg(GLYPH[m.promo]);
+      mover.el.classList.add('born');
+      requestAnimationFrame(() => requestAnimationFrame(() => mover.el.classList.remove('born')));
+    }, 200);
+  }
+
+  if (m.rook) {
+    const rook = pieceAt(m.rook[0]);
+    if (rook) { rook.square = m.rook[1]; place(rook.el, m.rook[1]); }
+  }
+
+  markLast(m.from, m.to);
+}
+
+async function doMove(from, to) {
+  busy = true;
+  const res = await window.pywebview.api.move(from, to);
+  if (!res.ok) { busy = false; return; }
+
+  applyMove(res.player);
+
+  if (res.model) {
+    await wait(260);
+    applyMove(res.model);
+  }
+
+  if (res.over) {
+    await wait(420);
+    board.classList.add('settle', 'over');
+    again.classList.add('on');
+  } else {
+    busy = false;
+  }
+}
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+async function start(level, btn) {
+  busy = true;
+  [...menu.children].forEach(c => { if (c !== btn) c.classList.add('dismissed'); });
+  btn.classList.add('taken');
+  await wait(180);
+  menu.classList.add('hidden');
+  await wait(240);
+
+  const state = await window.pywebview.api.start(level);
+  menu.style.display = 'none';
+  board.classList.add('live');
+  requestAnimationFrame(() => board.classList.add('in'));
+  await wait(220);
+  state.pieces.forEach(addPiece);
+  await wait(400);
+  busy = false;
+}
+
+function reset() {
+  again.classList.remove('on');
+  board.classList.remove('in', 'over', 'settle', 'live');
+  pieces.forEach(p => p.el.remove());
+  pieces.clear();
+  clearHints();
+  board.querySelectorAll('.sq.last').forEach(s => s.classList.remove('last'));
+  selected = null;
+  menu.style.display = 'flex';
+  [...menu.children].forEach(c => c.classList.remove('dismissed', 'taken'));
+  requestAnimationFrame(() => menu.classList.remove('hidden'));
+  busy = false;
+}
+
+function buildMenu() {
+  [['p', 1, 'easy'], ['n', 2, 'medium'], ['q', 3, 'hard']].forEach(([g, level, name]) => {
+    const b = document.createElement('button');
+    b.className = 'choice';
+    b.innerHTML = svg(GLYPH[g]) + '<span>' + name + '</span>';
+    b.addEventListener('click', () => start(level, b));
+    menu.appendChild(b);
+  });
+}
+
+again.addEventListener('click', reset);
+buildSquares();
+buildMenu();
+window.addEventListener('pywebviewready', () => { busy = false; });
+</script>
+</body>
+</html>
