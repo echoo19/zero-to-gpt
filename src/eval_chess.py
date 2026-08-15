@@ -10,6 +10,11 @@ from model import GPT, GPTConfig
 
 MOVE = re.compile(r'\d+\.|\s+')
 NUMBERED = re.compile(r'^\d+\.$')
+PREFIXED = re.compile(r'^\d+\.')
+
+
+def san_of(token):
+    return PREFIXED.sub('', token)
 
 
 def resolve(target):
@@ -66,11 +71,12 @@ def selfplay(model, stoi, itos, cfg, device, temperature, top_k, max_plies):
                 illegal = token
                 break
             continue
-        if not token or NUMBERED.match(token):
+        san = san_of(token)
+        if not san:
             token = ''
             continue
         try:
-            board.push_san(token)
+            board.push_san(san)
             plies += 1
         except Exception:
             illegal = token
@@ -94,46 +100,37 @@ def prefix_test(model, stoi, itos, cfg, device, data, samples, temperature, top_
 
     for _ in range(samples):
         line = rng.choice(lines)
-        tokens = [t for t in MOVE.split(line.lstrip(';')) if t]
+        tokens = line.lstrip(';').split()
         if len(tokens) < 12:
             continue
         cut = rng.randint(6, min(len(tokens) - 1, 60))
+
         board = chess.Board()
         try:
-            for san in tokens[:cut]:
-                board.push_san(san)
+            for tok in tokens[:cut]:
+                board.push_san(san_of(tok))
         except Exception:
             continue
 
-        prefix = line[:len(';')]
-        played = 0
-        i = 0
-        while played < cut and i < len(line):
-            i += 1
-            prefix = line[:i]
-            played = len([t for t in MOVE.split(prefix.lstrip(';')) if t and not NUMBERED.match(t)])
-        prefix = line[:i]
+        prefix = ';' + ' '.join(tokens[:cut]) + ' '
+        m = PREFIXED.match(tokens[cut])
+        if m:
+            prefix += m.group(0)
 
         idx = encode(prefix, stoi, device)
         token = ''
-        move = None
-        for _ in range(12):
-            nxt = next_char(model, idx, stoi, itos, temperature, top_k, cfg)
-            ch = itos[nxt.item()]
-            idx = torch.cat((idx, nxt), dim=1)
+        for _ in range(10):
+            ch = itos[next_char(model, idx, stoi, itos, temperature, top_k, cfg).item()]
+            idx = torch.cat((idx, encode(ch, stoi, device)), dim=1)
             if ch in ' \n':
-                if token and not NUMBERED.match(token):
-                    move = token
+                if token:
                     break
-                token = ''
                 continue
             token += ch
-        if move is None:
-            move = token
 
         total += 1
         try:
-            board.push_san(move)
+            board.push_san(san_of(token))
             legal += 1
         except Exception:
             pass
