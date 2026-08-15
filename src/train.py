@@ -13,6 +13,7 @@ PRESETS = {
     'micro': dict(context=192, n_emb=256, n_head=8, n_layer=4, dropout=0.15, batch_size=64),
     'small': dict(context=256, n_emb=384, n_head=6, n_layer=6, dropout=0.2, batch_size=64),
     'medium': dict(context=384, n_emb=512, n_head=8, n_layer=8, dropout=0.2, batch_size=32),
+    'chess': dict(context=512, n_emb=384, n_head=6, n_layer=6, dropout=0.0, batch_size=32),
 }
 
 
@@ -28,6 +29,7 @@ def parse_args():
     p.add_argument('--warmup', type=int, default=100)
     p.add_argument('--seed', type=int, default=1337)
     p.add_argument('--resume', action='store_true')
+    p.add_argument('--flash', action='store_true')
     return p.parse_args()
 
 
@@ -60,7 +62,8 @@ def main():
     p = PRESETS[args.preset]
     batch_size = p['batch_size']
     cfg = GPTConfig(vocab_size=len(chars), context=p['context'], n_emb=p['n_emb'],
-                    n_head=p['n_head'], n_layer=p['n_layer'], dropout=p['dropout'])
+                    n_head=p['n_head'], n_layer=p['n_layer'], dropout=p['dropout'],
+                    flash=args.flash)
 
     def get_batch(split):
         d = train_data if split == 'train' else val_data
