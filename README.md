@@ -17,7 +17,6 @@ this repo.
 - `src/` the cleaned up python. `model.py` keeps the lecture's architecture so it stays
   readable; `train.py` adds lr decay, grad clipping, bf16, and checkpointing.
 - `data/` raw text. `models/` one folder per trained model.
-- `SPEC.md` the actual reference: presets, corpus sizing, what the loss should look like.
 
 ## models
 
