@@ -1,0 +1,27 @@
+{
+  "name": "shakespeare",
+  "data": "data/shakespeare.txt",
+  "preset": "small",
+  "params": 10788929,
+  "best_val": 4.230841159820557,
+  "minutes": 0.13849312861760457,
+  "max_iters": 40000,
+  "lr": 0.0003,
+  "batch_size": 64,
+  "cfg": {
+    "vocab_size": 65,
+    "context": 256,
+    "n_emb": 384,
+    "n_head": 6,
+    "n_layer": 6,
+    "dropout": 0.2
+  },
+  "history": [
+    {
+      "step": 0,
+      "train": 4.222754955291748,
+      "val": 4.230841159820557,
+      "lr": 1.4999999999999998e-06
+    }
+  ]
+}
