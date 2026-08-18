@@ -4,6 +4,7 @@ import math
 import os
 import time
 
+import numpy as np
 import torch
 
 from model import GPT, GPTConfig
@@ -13,6 +14,7 @@ PRESETS = {
     'micro': dict(context=192, n_emb=256, n_head=8, n_layer=4, dropout=0.15, batch_size=64),
     'small': dict(context=256, n_emb=384, n_head=6, n_layer=6, dropout=0.2, batch_size=64),
     'medium': dict(context=384, n_emb=512, n_head=8, n_layer=8, dropout=0.2, batch_size=32),
+    'chess': dict(context=512, n_emb=384, n_head=6, n_layer=6, dropout=0.0, batch_size=32),
 }
 
 
@@ -28,6 +30,7 @@ def parse_args():
     p.add_argument('--warmup', type=int, default=100)
     p.add_argument('--seed', type=int, default=1337)
     p.add_argument('--resume', action='store_true')
+    p.add_argument('--flash', action='store_true')
     return p.parse_args()
 
 
@@ -53,21 +56,28 @@ def main():
     encode = lambda s: [stoi[c] for c in s]
     decode = lambda l: ''.join(itos[i] for i in l)
 
-    data = torch.tensor(encode(text), dtype=torch.long)
+    assert len(chars) <= 256 and max(ord(c) for c in chars) < 256
+    lut = np.zeros(256, dtype=np.uint8)
+    for ch, i in stoi.items():
+        lut[ord(ch)] = i
+    data = torch.from_numpy(lut[np.frombuffer(text.encode('latin-1'), dtype=np.uint8)])
+    del text
+
     split_at = int(0.9 * len(data))
     train_data, val_data = data[:split_at], data[split_at:]
 
     p = PRESETS[args.preset]
     batch_size = p['batch_size']
     cfg = GPTConfig(vocab_size=len(chars), context=p['context'], n_emb=p['n_emb'],
-                    n_head=p['n_head'], n_layer=p['n_layer'], dropout=p['dropout'])
+                    n_head=p['n_head'], n_layer=p['n_layer'], dropout=p['dropout'],
+                    flash=args.flash)
 
     def get_batch(split):
         d = train_data if split == 'train' else val_data
         ix = torch.randint(len(d) - cfg.context - 1, (batch_size,))
         x = torch.stack([d[i:i + cfg.context] for i in ix])
         y = torch.stack([d[i + 1:i + cfg.context + 1] for i in ix])
-        return x.to(device), y.to(device)
+        return x.to(device).long(), y.to(device).long()
 
     model = GPT(cfg).to(device)
     optimizer = torch.optim.AdamW(model.parameters(), lr=args.lr)
